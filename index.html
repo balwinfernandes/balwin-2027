@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Happy New Year 2027</title>
+<meta name="description" content="Scroll to light up the city and launch 2027.">
+<meta property="og:title" content="Happy New Year 2027 🎆">
+<meta property="og:description" content="Scroll to light up the city and launch 2027.">
+<meta name="theme-color" content="#0e0716">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#0e0716;color:#fff3e2;font:700 15px/1.5 "JetBrains Mono",ui-monospace,Menlo,monospace}
+#track{height:750vh}
+#c{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;display:block}
+.h{position:fixed;pointer-events:none;text-shadow:0 0 8px #0e0716,0 0 8px #0e0716,0 0 14px #0e0716}
+#count{top:16px;right:18px;color:#ff7a90;font-variant-numeric:tabular-nums}
+#hint{top:34%;left:0;right:0;text-align:center;font-size:17px}
+#hint span{display:block;font-size:24px;margin-top:6px;animation:b 1.6s ease-in-out infinite}
+@keyframes b{50%{transform:translateY(8px)}}
+#end{left:16px;right:16px;bottom:58px;text-align:center;opacity:0}
+#end b{display:block;font-size:clamp(23px,6.6vw,38px);line-height:1.15;overflow-wrap:anywhere}
+#end span{font-weight:500;color:#e2cfe6}
+#hny{--s:min(9.6vw,6.4vh);left:0;right:0;top:calc(14vh - var(--s)*1.3);top:calc(14lvh - var(--s)*1.3);text-align:center;font-size:var(--s);line-height:1.2;white-space:nowrap;opacity:0;color:#fff8ea;text-shadow:0 0 6px #ffd05c,0 0 22px #ff5ca8,0 0 44px #ff5ca8}
+#by{left:18px;bottom:16px;font-size:13px;font-weight:500;color:#c9b4d2}
+@media(prefers-reduced-motion:reduce){#hint span{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="A city of skyscrapers at night, made of letters. Scrolling launches a firework that turns into the number 2027."></canvas>
+<div class="h" id="count"></div>
+<div class="h" id="hint">scroll to launch 2027<span>↓</span></div>
+<div class="h" id="hny">HAPPY NEW YEAR</div>
+<div class="h" id="end"><b id="greet"></b><span>tap the sky for fireworks</span></div>
+<div class="h" id="by">from Balwin</div>
+<div id="track"></div>
+<script>
+{
+const $=i=>document.getElementById(i), cv=$('c'), g=cv.getContext('2d');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const TEXT='HAPPY NEW YEAR ', CH=[...new Set(TEXT.replace(/ /g,''))], IDX=[...TEXT].map(c=>CH.indexOf(c)), SOL=[...'HAPPYNEWYEAR'].map(c=>CH.indexOf(c));
+// 0 city, 1 window, 2 gold, 3 coral, 4 pink, 5 turquoise, 6 white
+const HUES=[[158,120,205],[255,196,120],[255,208,92],[255,120,92],[255,92,168],[84,226,214],[255,244,226]];
+const LV=10, TAU=Math.PI*2;
+const hash=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s)};
+const ss=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
+let W,H,D,cw,ch,cols,rows,lum,hue,sol,atlas,aw,ah,town,top,pts,water,stars,shells=[],p=0,nextAuto=0;
+
+function setup(){
+  W=cv.clientWidth;H=cv.clientHeight;D=Math.min(2,devicePixelRatio||1);
+  cv.width=W*D;cv.height=H*D;
+  cw=Math.max(4.9,Math.sqrt(W*H/14000/1.55));ch=cw*1.55;
+  cols=Math.ceil(W/cw);rows=Math.ceil(H/ch);
+  lum=new Float32Array(cols*rows);hue=new Uint8Array(cols*rows);sol=new Uint8Array(cols*rows);
+  water=Math.round(rows*.8);
+  // every letter, colour and brightness drawn once, then stamped
+  aw=Math.ceil(cw*D);ah=Math.ceil(ch*D);
+  atlas=document.createElement('canvas');atlas.width=aw*CH.length;atlas.height=ah*HUES.length*LV;
+  const a=atlas.getContext('2d');
+  a.font=`700 ${cw*D*1.56}px "JetBrains Mono",ui-monospace,Menlo,monospace`;a.textAlign='center';a.textBaseline='middle';
+  HUES.forEach((q,h)=>{for(let l=0;l<LV;l++){
+    const t=(l+1)/LV,w=Math.max(0,t-.75)*1.6;
+    a.fillStyle=`rgba(${q.map(v=>Math.round(v+(255-v)*w))},${t})`;
+    CH.forEach((c,i)=>a.fillText(c,(i+.5)*aw,(h*LV+l+.54)*ah));
+  }});
+  // the skyline, worked out cell by cell; each tower type returns [brightness, colour, blink] or nothing outside its outline
+  town=[];
+  const hr=Math.round(H*.45/ch),mid=cols>>1;top=water*ch-H*.4;
+  const win=(d,k,s,h=1,p=.5)=>hash(d*7+s,k+s)<p?[.62+.34*hash(k,d+s),h]:[.17,0];
+  const mast=(k,b,n)=>k===n-1?[1,3,1]:k>=b?[.9,6]:0;
+  const TYPES=[
+    (d,k,n,w,s)=>{ // art deco, stepping in to a needle
+      const y=k/n,a=Math.abs(d),st=[[.52,1],[.67,.74],[.77,.5],[.84,.26]],q=st.findIndex(v=>y<v[0]);
+      if(q<0)return a===0?mast(k,0,n):0;
+      const e=Math.round(w*st[q][1]);if(a>e)return 0;
+      if((k+1)/n>=st[q][0])return[1,2];
+      return a===e?[.85,2]:q>1?[a%2?.95:.6,2]:a%2?win(d,k,s,2,.62):[.36,2]},
+    (d,k,n,w,s)=>{ // tapering glass tower with bright edges
+      const m=Math.round(n*.88),a=Math.abs(d);if(k>=m)return a===0?mast(k,m,n):0;
+      const e=Math.round(w*(1-.5*k/m));if(a>e)return 0;
+      return a===e||k===m-1?[.92,5]:k%5===4?[.5,5]:win(d,k,s,hash(k,s)<.3?5:6,.42)},
+    (d,k,n,w,s)=>{ // cross-braced tower, two antennas
+      const m=Math.round(n*.86),a=Math.abs(d);if(k>=m)return a===w-1?mast(k,m,n):0;if(a>w)return 0;
+      const p=w*2,z=k%p,x=Math.abs(z-w);
+      return a===w||k===m-1||z===0?[.8,4]:a===x?[.95,4]:win(d,k,s,1,.4)},
+    (d,k,n,w,s)=>{ // twin towers joined by a skybridge
+      const m=Math.round(n*.86),a=Math.abs(d),g=Math.max(1,Math.round(w*.25)),c=(w+g+1)/2|0,b=Math.round(m*.52);
+      if(a<=g)return k===b||k===b+2?[1,2]:k===b+1?[.6,1]:0;
+      if(k>=m)return a===c?mast(k,m,n):0;if(a>w||(k>m-4&&(a===w||a===g+1)))return 0;
+      return k%6===5?[.75,6]:a===w||a===g+1?[.55,6]:win(d,k,s,1,.68)},
+    (d,k,n,w,s)=>{ // sloping roof
+      const m=Math.round(n*(.8+.2*(d+w)/(2*w)));if(Math.abs(d)>w||k>=m)return 0;
+      return k>=m-2?[1,3]:Math.abs(d)===w?[.7,3]:k%3===2?[.24,0]:win(d,k,s,1,.6)},
+    (d,k,n,w,s)=>{ // rounded top with ribs
+      const m=n*.96,a=Math.abs(d),y=(k-m*.82)/(m*.18),e=y>0?w*Math.sqrt(Math.max(0,1-y*y)):w;if(k>=m||a>e)return 0;
+      return a+1>e?[.9,5]:y>0?[.75,5]:a%3===0?[.45,5]:win(d,k,s,6,.4)},
+    (d,k,n,w,s)=>{ // twisting tower
+      if(k>=n)return 0;const o=Math.round(Math.sin(k*.17+s)*1.3),e=d-o,a=Math.abs(e);if(a>w-1)return 0;
+      return k===n-1?[1,4]:((e+Math.floor(k/2))%4+4)%4===0?[.88,4]:win(e,k,s,1,.45)}];
+  const add=(f,x,w,n,s,dim)=>{for(let d=-w-1;d<=w+1;d++){const c=x+d;if(c<0||c>=cols)continue;
+    for(let k=0;k<n;k++){let v=f(d,k,n,w,s);if(!v)continue;
+      if(k<2&&!dim&&Math.abs(d)<w)v=k?[.3,0]:[.95,2];   // lit lobby
+      town.push([(water-1-k)*cols+c,dim?v[0]*.36:v[0],dim?0:v[1],k/hr,dim?0:v[2]?2:1,hash(c,k)])}}};
+  // far towers first, then the detailed front row, working outwards from the tallest
+  for(let x=-2,i=0;x<cols+4;i++){const w=2+Math.floor(hash(i,31)*3),far=Math.abs(x-mid)/Math.max(mid,1);
+    add(TYPES[[4,5,1,2][i%4]],x+w,w,Math.round(hr*(.42+.4*hash(i,32))*(1-.25*far)),i,1);x+=w*2+1}
+  for(const side of[1,-1]){let x=mid+side*8;const seq=side>0?[1,3,6,4,2,5]:[2,5,4,1,6,3],hs=side>0?[.78,.6,.7,.46]:[.7,.82,.5,.62];
+    for(let i=0;x>-9&&x<cols+9;i++){const T=seq[i%6],w=T===3?6:4+(i+(side>0))%2;x+=side*w;
+      add(TYPES[T],x,w,Math.round(hr*hs[i%4]*(1-.3*Math.min(1,i/9))),i*3+(side>0?50:90),0);x+=side*(w+2)}}
+  add(TYPES[0],mid,6,hr,7,0);
+  stars=Array.from({length:Math.round(W*H/3600)},(_,i)=>[hash(i,7)*W,hash(i,8)*H*.76,.4+hash(i,9)**4*1.7,hash(i,10)*TAU]);
+  // 2027 sampled into points; two lines on tall screens
+  const tall=H>W*1.05,lines=['2027'],S=400;
+  const o=document.createElement('canvas');o.width=S*2.6;o.height=S*.85;
+  const x=o.getContext('2d',{willReadFrequently:true});x.font=`900 ${S}px "Arial Black",Roboto,Arial,sans-serif`;x.textAlign='center';x.textBaseline='alphabetic';x.fillStyle='#fff';
+  lines.forEach((s,i)=>x.fillText(s,o.width/2,S*(.76+i*.79),o.width*.96));
+  const px=x.getImageData(0,0,o.width,o.height).data;
+  const k=Math.min(W*(tall?.94:.8)/o.width,H*.19/o.height),st=cw*.8/k,sy=ch*.8/k;
+  pts=[];
+  for(let y=0;y<o.height;y+=sy)for(let X=0;X<o.width;X+=st)
+    if(px[(Math.floor(y)*o.width+Math.floor(X))*4+3]>128)
+      for(const z of[1,-1])pts.push({x:(X-o.width/2)*k,y:(y-o.height/2)*k,z,v:y/o.height});
+  // each point also has a home on one strand of the burst
+  const N=110;
+  pts.forEach((q,i)=>{const s=Math.floor(hash(i,21)*N),yy=1-2*(s+.5)/N,r=Math.sqrt(1-yy*yy),t=s*2.39996;
+    q.dx=Math.cos(t)*r;q.dy=yy;q.dz=Math.sin(t)*r;q.f=.12+.88*hash(i,22);q.h=[2,4,5,3][s%4];q.d=hash(i,23)*.45});
+}
+const put=(x,y,l,h)=>{const c=Math.floor(x/cw),r=Math.floor(y/ch);
+  if(c<0||r<0||c>=cols||r>=water)return;const i=r*cols+c;if(l>lum[i]){lum[i]=l;hue[i]=h}};
+
+function shell(x,y,t){shells.push({x,y,t,h:2+Math.floor(Math.random()*4),R:Math.min(W,H)*(.16+Math.random()*.14),s:Math.random()*9});if(shells.length>9)shells.shift()}
+
+function frame(ms){
+  const t=ms/1000,max=document.documentElement.scrollHeight-innerHeight,goal=max>0?Math.min(1,Math.max(0,scrollY/max)):0;
+  p+=(goal-p)*(calm?1:.1);
+  const grow=ss(0,.2,p),rise=ss(.2,.42,p),burst=ss(.42,.6,p),gather=Math.min(1,Math.max(0,(p-.68)/.24)),done=ss(.9,.97,p);
+  const tall=H>W*1.05,cx=W/2,cy=H*.24,roof=top;
+  lum.fill(0);sol.fill(0);
+  // city rises with the scroll, then the floodlights come up
+  const line=.16+.9*grow,lit=.42+.58*ss(.1,.24,p);
+  for(const [i,l,h,y,solid,q] of town){
+    if(y>line)continue;
+    const edge=grow<1&&grow>.01&&solid&&y>line-.05;
+    lum[i]=edge?1:l*lit*(solid===2?(Math.sin(t*3+q*6)>-.2?1:.2):q<.12?.72+.28*Math.sin(t*1.6+q*900):1);hue[i]=edge?6:lit<.6&&h!==0?0:h;sol[i]=solid;
+  }
+  // rocket
+  if(rise>0&&burst<.4){
+    const y=roof-rise*(roof-cy),f=1-burst/.4;
+    for(let i=0;i<46;i++){const u=i/46,w=u*cw*2.4;
+      put(cx+Math.sin(i*2.3+t*14)*w,y+u*H*.24,f*(1-u)*(.7+.3*Math.random()),u<.12?6:u<.5?2:3)}
+    for(let i=-1;i<2;i++)put(cx+i*cw,y,f*(i?.8:1),6);
+  }
+  // sphere of sparks, which gathers into 2027
+  if(burst>0){
+    const R=Math.min(W*.47,H*.21),a=(calm?0:t*.35)+p*7,ca=Math.cos(a),sa=Math.sin(a);
+    const b=calm?0:Math.sin(t*.7)*.34,cb=Math.cos(b),sb=Math.sin(b),dep=Math.min(W,H)*.035;
+    for(const q of pts){
+      const e=R*q.f*burst,m=ss(q.d,q.d+.55,gather);
+      let X=(q.dx*ca-q.dz*sa)*e,Z=(q.dx*sa+q.dz*ca),Y=q.dy*e+R*.22*q.f*q.f*burst;
+      let l=(.38+.62*q.f)*(.76+.24*Z)*(calm?1:.86+.14*Math.sin(t*9+q.d*90)),h=q.f>.93?6:q.h;
+      if(m>0){
+        const z=q.z*dep,x2=q.x*cb+z*sb;
+        X+=(x2-X)*m;Y+=(q.y-Y)*m;
+        const l2=q.z>0?.93+.07*Math.sin(t*3+q.x*.03):.36;
+        l+=(l2-l)*m;if(m>.5)h=q.z>0?(q.v<.36?2:q.v<.68?3:4):0;
+      }
+      put(cx+X,cy+Y,l,h);if(m>.9&&q.z>0){const c=Math.floor((cx+X)/cw),r=Math.floor((cy+Y)/ch);if(r>=0&&r<water&&c>=0&&c<cols)sol[r*cols+c]=1}
+    }
+  }
+  // extra shells
+  if(done>.5&&!calm&&t>nextAuto){nextAuto=t+.7+Math.random()*.9;shell(W*(.08+.84*Math.random()),H*(.05+.4*Math.random()),t)}
+  shells=shells.filter(s=>t-s.t<2.4);
+  for(const s of shells)for(let j=0;j<4;j++){
+    const age=t-s.t-j*.07;if(age<0)continue;
+    const rr=s.R*(1-Math.exp(-3.2*age)),fade=Math.max(0,1-age/2.2)*(1-j*.2);
+    for(let i=0;i<64;i++){const yy=1-2*(i+.5)/64,r=Math.sqrt(1-yy*yy),o=i*2.39996+s.s;
+      put(s.x+Math.cos(o)*r*rr,s.y+yy*rr+age*age*H*.018,fade*.85,age<.25?6:s.h)}
+  }
+  // water mirrors everything above it
+  for(let r=water;r<rows;r++){const d=r-water,src=Math.floor(water-1-d*2.6);
+    for(let c=0;c<cols;c++){const i=r*cols+c,sc=c+Math.round(Math.sin(d*.9+t*1.6+c*.05)*(1+d*.12));
+      const k=src>=0&&sc>=0&&sc<cols?src*cols+sc:-1,m=k>=0?lum[k]*.55*(1-d/(rows-water)*.6):0,base=.13+.05*Math.sin(c*.2+d+t);
+      if(m>base){lum[i]=m;hue[i]=hue[k]}else{lum[i]=base;hue[i]=0}}
+  }
+  // draw
+  g.setTransform(1,0,0,1,0,0);g.fillStyle='#0e0716';g.fillRect(0,0,cv.width,cv.height);
+  g.setTransform(D,0,0,D,0,0);
+  if(grow>0){const q=g.createRadialGradient(cx,H*.62,0,cx,H*.62,Math.max(W,H)*.6);
+    q.addColorStop(0,`rgba(58,64,190,${.42*grow})`);q.addColorStop(1,'rgba(20,16,70,0)');g.fillStyle=q;g.fillRect(0,0,W,H)}
+  const glow=burst*(.3-.1*gather);
+  if(glow>0){const q=g.createRadialGradient(cx,cy,0,cx,cy,Math.max(W,H)*.55);
+    q.addColorStop(0,`rgba(190,50,110,${glow})`);q.addColorStop(1,'rgba(60,10,70,0)');g.fillStyle=q;g.fillRect(0,0,W,H)}
+  g.fillStyle='#fff';
+  for(const s of stars){g.globalAlpha=.45+.35*Math.sin(t*1.2+s[3]);g.beginPath();g.arc(s[0],s[1],s[2],0,TAU);g.fill()}
+  g.globalAlpha=1;g.setTransform(1,0,0,1,0,0);
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const i=r*cols+c,l=lum[i];if(l<.06)continue;
+    const k=sol[i]?SOL[(c+r*5)%12]:IDX[(c+r*4)%IDX.length];if(k<0)continue;
+    g.drawImage(atlas,k*aw,(hue[i]*LV+Math.min(LV-1,Math.floor(l*LV)))*ah,aw,ah,Math.round(c*cw*D),Math.round(r*ch*D),aw,ah);
+  }
+  $('hint').style.opacity=1-ss(.01,.06,p);$('end').style.opacity=done;$('hny').style.opacity=ss(.84,.93,p);$('hny').style.transform=`translateY(${(1-ss(.84,.93,p))*24}px)`;
+  requestAnimationFrame(frame);
+}
+function clock(){
+  const s=Math.ceil((new Date(2027,0,1)-Date.now())/1000),z=n=>String(n).padStart(2,'0');
+  $('count').textContent=s>0?`${s>=3600?Math.floor(s/3600)+':':''}${z(Math.floor(s/60)%60)}:${z(s%60)} to 2027`:"it's 2027!";
+}
+// add #Name to the link to greet one person
+function name(){let n='';try{n=decodeURIComponent(location.hash.slice(1)).replace(/[-_]+/g,' ').trim().slice(0,24)}catch(e){}
+  $('greet').textContent=n?'To '+n:''}
+addEventListener('hashchange',name);name();
+clock();setInterval(clock,250);
+addEventListener('click',e=>shell(e.clientX,Math.min(e.clientY,H*.7),performance.now()/1000));
+addEventListener('resize',()=>{if(cv.clientWidth!==W||cv.clientHeight!==H)setup()});
+setup();document.fonts?.load('700 12px "JetBrains Mono"').then(setup,()=>{});
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
